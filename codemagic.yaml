@@ -1,16 +1,11 @@
-android_signing:
-  - keystore_reference: CM_KEYSTORE  # Questo corrisponde al nome del keystore caricato
-    # NON usare $ qui - Codemagic risolve automaticamente dal gruppo
-    keystore_password: CM_KEYSTORE_PASSWORD  
-    key_alias: CM_KEY_ALIAS
-    key_password: CM_KEY_PASSWORD
-
 workflows:
   
   app_build:
     name: Trophies Tracker
     max_build_duration: 60
     environment:
+      groups:
+        - github_credentials
       # The packages need Flutter 3.47 or newer (flutter_web_auth_2 6.0): pinned to
       # the version the app is built and tested with, not to "stable".
       flutter: 3.47.7
@@ -18,8 +13,6 @@ workflows:
       cocoapods: default
       android_signing:
         - CM_KEYSTORE
-      vars:
-        GITHUB_TOKEN: $GITHUB_TOKEN
 
     triggering:
       events:
@@ -42,18 +35,18 @@ workflows:
         script: |
           flutter test
       
-      - name: Build APK
-        script: |
-          flutter build apk --release
-      
       - name: Set up key properties
         script: |
-          cat >> "$CM_BUILD_DIR/android/key.properties" <<EOF
+          cat > "$CM_BUILD_DIR/android/key.properties" <<EOF
           storePassword=$CM_KEYSTORE_PASSWORD
           keyPassword=$CM_KEY_PASSWORD
           keyAlias=$CM_KEY_ALIAS
           storeFile=$CM_KEYSTORE_PATH
           EOF
+      
+      - name: Build APK
+        script: |
+          flutter build apk --release
       
       - name: Build AppBundle
         script: |
@@ -115,9 +108,7 @@ workflows:
           # gh usa automaticamente la variabile d'ambiente
           
           # Verifica autenticazione
-          gh auth status || {
-            echo "⚠️  Auth status check failed, but continuing..."
-          }
+          gh auth status
           
           # Verifica se il tag esiste già
           if git rev-parse "$TAG" >/dev/null 2>&1; then
