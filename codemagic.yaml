@@ -91,60 +91,30 @@ workflows:
           EOF
       
       - name: Create GitHub Tag and Release
-        script: | 
-          #!/usr/bin/env bash
+        script: |
           set -e
-           
-          if [ -z "${GITHUB_TOKEN}" ]; then
-            echo "❌ GITHUB_TOKEN not set"
-            exit 1
-          fi
-          
-          # Configura Git
-          git config --global user.email "codemagic@build.com"
-          git config --global user.name "Codemagic CI"
-           
-          # NON serve gh auth login - GITHUB_TOKEN è già nell'environment 
-          # gh usa automaticamente la variabile d'ambiente
-          
-          # Verifica autenticazione
+          REPO="Scafu/TrophiesTracker"
+          echo "CM_REPO_SLUG=${CM_REPO_SLUG}"
           gh auth status
-          
-          # Verifica se il tag esiste già
-          if git rev-parse "$TAG" >/dev/null 2>&1; then
-            echo "⚠️  Tag $TAG already exists, deleting old release..."
-            gh release delete "$TAG" --yes --repo "${CM_REPO_SLUG}" || true
-            git tag -d "$TAG" || true
-            git push https://${GITHUB_TOKEN}@github.com/${CM_REPO_SLUG}.git :refs/tags/"$TAG" || true
+
+          cp build/app/outputs/flutter-apk/app-release.apk "trophies-tracker-${VERSION}.apk"
+          cp build/app/outputs/bundle/release/app-release.aab "trophies-tracker-${VERSION}.aab"
+
+          # Se la release esiste già, la elimina insieme al tag
+          if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
+            gh release delete "$TAG" --yes --cleanup-tag --repo "$REPO"
           fi
-          
-          # Crea il tag localmente
-          git tag -a "$TAG" -m "Release $TAG - Build $BUILD"
-          
-          # Pusha il tag su GitHub
-          git push https://${GITHUB_TOKEN}@github.com/${CM_REPO_SLUG}.git "$TAG"
-          
-          echo "✅ Tag $TAG created and pushed"
-          
-          # Path agli artifact
-          APK_PATH="build/app/outputs/flutter-apk/app-release.apk"
-          AAB_PATH="build/app/outputs/bundle/release/app-release.aab"
-          
-          # Rinomina i file
-          cp "$APK_PATH" "trophies-tracker-${VERSION}.apk"
-          cp "$AAB_PATH" "trophies-tracker-${VERSION}.aab"
-          
-          # Crea la release su GitHub
+
           gh release create "$TAG" \
-            --repo "${CM_REPO_SLUG}" \
+            --repo "$REPO" \
+            --target "$CM_COMMIT" \
             --title "Trophies Tracker ${VERSION}" \
             --notes-file changelog.md \
             "trophies-tracker-${VERSION}.apk" \
             "trophies-tracker-${VERSION}.aab"
-          
-          echo "🎉 Release $TAG published!"
-          echo "📍 https://github.com/${CM_REPO_SLUG}/releases/tag/${TAG}"
-            
+
+          echo "Release: https://github.com/${REPO}/releases/tag/${TAG}"
+
     artifacts:
       - build/app/outputs/flutter-apk/app-release.apk
       - build/app/outputs/bundle/release/app-release.aab
